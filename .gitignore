@@ -7,6 +7,11 @@ secret.txt
 !secrets.enc
 car/data/*.csv
 car/review/*.csv
+
+# macOS metadata / AppleDouble
+.DS_Store
+._*
+*/._*
 # Python
 __pycache__/
 *.py[cod]

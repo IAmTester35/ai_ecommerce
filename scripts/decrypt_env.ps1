@@ -38,8 +38,14 @@ if ($openssl) {
     Write-Host "[i] Dang giai ma bang OpenSSL..." -ForegroundColor Cyan
     $tempTar = [System.IO.Path]::GetTempFileName()
     & $openssl enc -d -aes-256-cbc -pbkdf2 -iter 100000 -pass "file:$SecretFile" -in $EncFile -out $tempTar
-    tar -xf $tempTar
+    tar -xf $tempTar --exclude="._*" 2>$null
+    if ($LASTEXITCODE -ne 0) {
+        tar -xf $tempTar
+    }
     Remove-Item -Force $tempTar
+
+    # Tu dong don dep file rac AppleDouble (._*) neu archive cu con sot lai
+    Get-ChildItem -Path . -Recurse -Force -Filter "._*" -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
     Write-Host "[+] Giai ma va khoi phuc toan bo file .env thanh cong!" -ForegroundColor Green
     exit 0
 }
@@ -72,7 +78,13 @@ $tarBytes = $dec.TransformFinalBlock($cipherBytes, 0, $cipherBytes.Length)
 $tempTar = [System.IO.Path]::GetTempFileName()
 [System.IO.File]::WriteAllBytes($tempTar, $tarBytes)
 
-tar -xf $tempTar
+tar -xf $tempTar --exclude="._*" 2>$null
+if ($LASTEXITCODE -ne 0) {
+    tar -xf $tempTar
+}
 Remove-Item -Force $tempTar
+
+# Tu dong don dep file rac AppleDouble (._*) neu archive cu con sot lai
+Get-ChildItem -Path . -Recurse -Force -Filter "._*" -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
 
 Write-Host "[+] Giai ma va khoi phuc toan bo file .env thanh cong!" -ForegroundColor Green

@@ -23,7 +23,7 @@ if !errorlevel! equ 0 (
             if !errorlevel! equ 0 (
                 echo   [+] Dong bo code thanh cong!
             ) else (
-                echo   [!] Khong the dong bo tu GitHub (co the do offline hoac trung lap file).
+                echo   [!] Khong the dong bo tu GitHub [co the do offline hoac trung lap file].
                 echo   [i] He thong se tiep tuc su dung ma nguon hien tai.
             )
         ) else (
@@ -136,7 +136,7 @@ if "!DOCKER_MODE!"=="1" (
         if !errorlevel! equ 0 set "LAUNCH_SUCCESS=1"
     ) else (
         echo.
-        echo   [!] Khong the tai ban pre-build tu GitHub (chua public package hoac loi mang).
+        echo   [!] Khong the tai ban pre-build tu GitHub [chua public package hoac loi mang].
     )
 
     if "!LAUNCH_SUCCESS!"=="0" (
@@ -156,7 +156,7 @@ if "!DOCKER_MODE!"=="1" (
 
 if "!DOCKER_MODE!"=="2" (
     echo.
-    echo   [i] Dang build truc tiep cac container tren may nay (co the mat vai phut)...
+    echo   [i] Dang build truc tiep cac container tren may nay [co the mat vai phut]...
     docker compose up --build -d
     if !errorlevel! equ 0 set "LAUNCH_SUCCESS=1"
 )
