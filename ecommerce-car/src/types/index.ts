@@ -247,6 +247,15 @@ export interface ChatSessionMessage {
   created_at: string;
 }
 
+export interface ChatSessionSummary {
+  sessionId: string;
+  title: string;
+  lastMessage: string;
+  createdAt: string;
+  updatedAt: string;
+  messageCount: number;
+}
+
 export interface NotificationItem {
   id: string;
   user_id: string;

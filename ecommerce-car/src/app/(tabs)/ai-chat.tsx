@@ -8,6 +8,7 @@ import {
   TouchableOpacity,
   KeyboardAvoidingView,
   Platform,
+  ActivityIndicator,
 } from 'react-native';
 import { useLocalSearchParams, router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -20,6 +21,7 @@ import { useCartStore } from '../../store/useCartStore';
 import { globalAlert } from '../../store/useDialogStore';
 import { ChatBubble } from '../../components/chat/ChatBubble';
 import { QuickPrompts } from '../../components/chat/QuickPrompts';
+import { ChatHistoryModal } from '../../components/chat/ChatHistoryModal';
 import { aiSearchService } from '../../services/aiSearchService';
 import { CarResponse, SearchProgressEvent } from '../../types';
 
@@ -38,13 +40,16 @@ const generateUUID = (): string => {
 
 export default function AIChatScreen() {
   const insets = useSafeAreaInsets();
-  const params = useLocalSearchParams<{ initialPrompt?: string }>();
+  const params = useLocalSearchParams<{ initialPrompt?: string; sessionId?: string }>();
   const { user } = useAuthStore();
   const { addToCart } = useCartStore();
   const [input, setInput] = useState('');
   const [sessionId, setSessionId] = useState(() => generateUUID());
+  const [showHistory, setShowHistory] = useState(false);
+  const [isLoadingHistory, setIsLoadingHistory] = useState(false);
   const isCancelledRef = useRef<boolean>(false);
   const activeAssistantMsgIdRef = useRef<string | null>(null);
+  const currentSessionLoadingRef = useRef<string | null>(null);
   const [messages, setMessages] = useState<UIChatMessage[]>(() => [
     {
       id: 'welcome-msg',
@@ -78,6 +83,57 @@ export default function AIChatScreen() {
       )
     );
   }, []);
+
+  const handleSelectSession = useCallback(async (selectedSessionId: string) => {
+    if (!selectedSessionId) return;
+    currentSessionLoadingRef.current = selectedSessionId;
+    isCancelledRef.current = true;
+    setIsTyping(false);
+    setIsLoadingHistory(true);
+    try {
+      const historyMessages = await historyService.getChatHistory(selectedSessionId);
+      // Ngăn chặn race-condition nếu người dùng click chọn liên tục nhiều session
+      if (currentSessionLoadingRef.current !== selectedSessionId) {
+        return;
+      }
+
+      if (historyMessages && historyMessages.length > 0) {
+        const mapped: UIChatMessage[] = historyMessages.map((item) => ({
+          id: item.id,
+          role: item.role,
+          content: item.content,
+          timestamp: new Date(item.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        }));
+        setMessages(mapped);
+      } else {
+        setMessages([
+          {
+            id: `welcome-msg-${Date.now()}`,
+            role: 'assistant',
+            content:
+              'Xin chào! Tôi là trợ lý AI AutoMatch. Đoạn hội thoại này chưa có tin nhắn, hãy nêu yêu cầu xe của bạn nhé!',
+            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          },
+        ]);
+      }
+      setSessionId(selectedSessionId);
+    } catch (err: any) {
+      if (currentSessionLoadingRef.current === selectedSessionId) {
+        console.error('[AI Chat] Failed to load chat history:', err);
+        globalAlert('Lỗi', 'Không thể tải nội dung đoạn trò chuyện này.');
+      }
+    } finally {
+      if (currentSessionLoadingRef.current === selectedSessionId) {
+        setIsLoadingHistory(false);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    if (params.sessionId) {
+      handleSelectSession(params.sessionId);
+    }
+  }, [params.sessionId, handleSelectSession]);
 
   const handleSendMessage = useCallback(
     async (textToSend?: string) => {
@@ -286,39 +342,57 @@ export default function AIChatScreen() {
         <View style={styles.headerInner}>
           <View style={styles.headerStatusRow}>
             <View style={styles.liveDot} />
-            <Text style={styles.headerText}>Chuyên gia AI AutoMatch • Trực tuyến 24/7</Text>
+            <Text style={styles.headerText}>Chuyên gia AI AutoMatch • Trực tuyến</Text>
           </View>
-          <TouchableOpacity
-            activeOpacity={0.7}
-            style={styles.newChatBtn}
-            onPress={handleNewChat}
-          >
-            <Ionicons name="refresh-outline" size={13} color={colors.textSecondary} />
-            <Text style={styles.newChatBtnText}>Đoạn chat mới</Text>
-          </TouchableOpacity>
+          <View style={styles.headerActionsGroup}>
+            <TouchableOpacity
+              activeOpacity={0.7}
+              style={styles.historyBtn}
+              onPress={() => setShowHistory(true)}
+            >
+              <Ionicons name="time-outline" size={13} color={colors.primaryHover} />
+              <Text style={styles.historyBtnText}>Lịch sử chat</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              activeOpacity={0.7}
+              style={styles.newChatBtn}
+              onPress={handleNewChat}
+            >
+              <Ionicons name="add-circle-outline" size={13} color={colors.textSecondary} />
+              <Text style={styles.newChatBtnText}>Đoạn mới</Text>
+            </TouchableOpacity>
+          </View>
         </View>
       </View>
 
       <View style={styles.chatArea}>
         <View style={styles.chatAreaInner}>
-          <FlatList
-            ref={flatListRef}
-            data={messages}
-            keyExtractor={(item) => item.id}
-            showsVerticalScrollIndicator={false}
-            renderItem={({ item }) => (
-              <ChatBubble
-                message={item}
-                onPressCarDetails={handleCarDetails}
-                onPressCarCompare={handleCarCompare}
-                onPressCompareAll={handleCompareAll}
-                onPressAddToCart={handleAddToCart}
-              />
-            )}
-            contentContainerStyle={styles.chatList}
-          />
+          {isLoadingHistory ? (
+            <View style={styles.historyLoadingBox}>
+              <ActivityIndicator size="small" color={colors.primaryHover} />
+              <Text style={styles.historyLoadingText}>Đang tải đoạn hội thoại...</Text>
+            </View>
+          ) : (
+            <FlatList
+              ref={flatListRef}
+              data={messages}
+              keyExtractor={(item) => item.id}
+              showsVerticalScrollIndicator={false}
+              renderItem={({ item }) => (
+                <ChatBubble
+                  message={item}
+                  onPressCarDetails={handleCarDetails}
+                  onPressCarCompare={handleCarCompare}
+                  onPressCompareAll={handleCompareAll}
+                  onPressAddToCart={handleAddToCart}
+                />
+              )}
+              contentContainerStyle={styles.chatList}
+            />
+          )}
 
-          {messages.length <= 2 && (
+          {!isLoadingHistory && messages.length <= 2 && (
             <QuickPrompts onSelectPrompt={(p) => handleSendMessage(p)} />
           )}
         </View>
@@ -363,6 +437,15 @@ export default function AIChatScreen() {
           </TouchableOpacity>
         </View>
       </View>
+
+      {/* Chat History Modal */}
+      <ChatHistoryModal
+        visible={showHistory}
+        onClose={() => setShowHistory(false)}
+        currentSessionId={sessionId}
+        onSelectSession={handleSelectSession}
+        onNewChat={handleNewChat}
+      />
     </KeyboardAvoidingView>
   );
 }
@@ -403,6 +486,27 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: typography.weights.medium,
   },
+  headerActionsGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  historyBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(235, 10, 40, 0.1)',
+    borderWidth: 1,
+    borderColor: 'rgba(235, 10, 40, 0.25)',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: radii.full,
+    gap: 4,
+  },
+  historyBtnText: {
+    color: colors.primaryHover,
+    fontSize: 10,
+    fontWeight: typography.weights.medium,
+  },
   newChatBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -426,6 +530,16 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 900,
     alignSelf: 'center',
+  },
+  historyLoadingBox: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
+  },
+  historyLoadingText: {
+    color: colors.textSecondary,
+    fontSize: typography.sizes.xs,
   },
   chatList: {
     paddingVertical: spacing.sm,

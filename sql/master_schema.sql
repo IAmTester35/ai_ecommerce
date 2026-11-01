@@ -261,6 +261,8 @@ CREATE INDEX IF NOT EXISTS idx_test_drives_showroom_id ON test_drives(showroom_i
 CREATE INDEX IF NOT EXISTS idx_viewed_cars_user_id_viewed_at ON viewed_cars(user_id, viewed_at DESC);
 CREATE INDEX IF NOT EXISTS idx_search_history_user_id ON search_history(user_id);
 CREATE INDEX IF NOT EXISTS idx_chat_sessions_session_id ON chat_sessions(session_id);
+CREATE INDEX IF NOT EXISTS idx_chat_sessions_user_id ON chat_sessions(user_id);
+CREATE INDEX IF NOT EXISTS idx_chat_sessions_user_created ON chat_sessions(user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_order_items_order_id ON order_items(order_id);
 CREATE INDEX IF NOT EXISTS idx_order_items_car_id ON order_items(car_id);
 CREATE INDEX IF NOT EXISTS idx_notifications_user_id ON notifications(user_id);
@@ -836,6 +838,9 @@ CREATE POLICY "Chat sessions select policy" ON chat_sessions
 
 CREATE POLICY "Chat sessions insert policy" ON chat_sessions 
   FOR INSERT WITH CHECK (user_id = auth.uid() OR user_id IS NULL OR get_my_role() IN ('manager', 'owner'));
+
+CREATE POLICY "Chat sessions delete policy" ON chat_sessions 
+  FOR DELETE USING (user_id = auth.uid() OR get_my_role() IN ('manager', 'owner'));
 
 -- 5.16 INVENTORY & VOUCHER RESTORATION TRIGGERS ON ORDERS
 CREATE OR REPLACE FUNCTION restore_order_inventory_and_voucher()
