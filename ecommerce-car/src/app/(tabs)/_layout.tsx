@@ -4,6 +4,7 @@ import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, typography } from '../../theme';
+import { useResponsive } from '../../hooks/useResponsive';
 
 interface TabIconProps {
   nameActive: keyof typeof Ionicons.glyphMap;
@@ -34,8 +35,13 @@ const TabIcon: React.FC<TabIconProps> = ({
 
 export default function TabLayout() {
   const insets = useSafeAreaInsets();
-  const bottomInset = Math.max(insets.bottom, Platform.OS === 'ios' ? 16 : 8);
-  const barHeight = 54 + bottomInset;
+  const { isLargeScreen, isLandscape } = useResponsive();
+  const isHorizontalLabels = isLargeScreen || isLandscape;
+  const bottomInset = Math.max(insets.bottom, Platform.OS === 'ios' ? 16 : 10);
+  // BottomTabItem adds 5px vertical padding and TabBarIcon reserves 28px height;
+  // vertical layout needs ~68px above bottomInset so labels with Vietnamese accents are never clipped.
+  const baseBarHeight = isHorizontalLabels ? 56 : 68;
+  const barHeight = baseBarHeight + bottomInset;
 
   return (
     <Tabs
@@ -56,7 +62,7 @@ export default function TabLayout() {
           borderTopColor: 'rgba(255, 255, 255, 0.08)',
           height: barHeight,
           paddingBottom: bottomInset,
-          paddingTop: 8,
+          paddingTop: 6,
           elevation: 8,
           shadowColor: '#000000',
           shadowOffset: { width: 0, height: -4 },
@@ -65,11 +71,19 @@ export default function TabLayout() {
         },
         tabBarActiveTintColor: colors.primaryHover,
         tabBarInactiveTintColor: colors.textMuted,
-        tabBarLabelStyle: {
-          fontSize: 10.5,
-          fontWeight: typography.weights.medium,
-          marginTop: 2,
-        },
+        tabBarAllowFontScaling: false,
+        tabBarLabelStyle: isHorizontalLabels
+          ? {
+              fontSize: 12,
+              fontWeight: typography.weights.medium,
+              marginTop: 0,
+            }
+          : {
+              fontSize: 11,
+              lineHeight: 16,
+              fontWeight: typography.weights.medium,
+              marginTop: 4,
+            },
       }}
     >
       <Tabs.Screen
@@ -156,7 +170,7 @@ const tabStyles = StyleSheet.create({
   },
   activePill: {
     position: 'absolute',
-    bottom: -5,
+    bottom: -2,
     width: 14,
     height: 3,
     borderRadius: 2,
