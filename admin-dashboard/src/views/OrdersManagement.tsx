@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   ShoppingBag,
   CheckCircle2,
@@ -17,10 +17,12 @@ import {
   Printer,
   Calendar,
   AlertTriangle,
+  Upload,
+  ShieldCheck,
 } from 'lucide-react';
 import { useData } from '../context/DataContext';
 import { useAuth } from '../context/AuthContext';
-import type { Order, OrderStatus, PaymentStatus } from '../types';
+import type { ContractDetail, Order, OrderStatus, PaymentStatus } from '../types';
 import { Button } from '../components/ui/Button';
 import { Select } from '../components/ui/Select';
 import { Badge } from '../components/ui/Badge';
@@ -35,7 +37,13 @@ import { EmptyState } from '../components/ui/EmptyState';
 import { Pagination } from '../components/ui/Pagination';
 import { formatVND, formatDateTime, cn } from '../lib/utils';
 import { statusMap } from '../design-system/tokens';
-import { checkZaloPayStatus } from '../lib/api';
+import {
+  checkZaloPayStatus,
+  fetchOrderContract,
+  generateOrderContract,
+  uploadOrderContractPdf,
+} from '../lib/api';
+import { LegalContractPreviewModal } from '../components/orders/LegalContractPreviewModal';
 import { useToast } from '../context/ToastContext';
 import { TestDrivesView } from './TestDrivesView';
 
@@ -54,6 +62,7 @@ export const OrdersManagement: React.FC<OrdersManagementProps> = ({ initialTab =
     updateOrderShowroom,
     updateOrderContract,
     deleteOrder,
+    refreshData,
   } = useData();
   const { isOwner } = useAuth();
   const { success, info, error } = useToast();
@@ -89,9 +98,35 @@ export const OrdersManagement: React.FC<OrdersManagementProps> = ({ initialTab =
   const [refundReason, setRefundReason] = useState('');
   const [isSubmittingRefund, setIsSubmittingRefund] = useState(false);
 
-  // Contract URL Modal State
+  // Contract Modal & Legal Contract Preview State
   const [isContractModalOpen, setIsContractModalOpen] = useState(false);
+  const [contractModalTab, setContractModalTab] = useState<'upload' | 'url'>('upload');
   const [contractUrlInput, setContractUrlInput] = useState('');
+  const [contractFile, setContractFile] = useState<File | null>(null);
+  const [isUploadingContract, setIsUploadingContract] = useState(false);
+  const [contractDetail, setContractDetail] = useState<ContractDetail | null>(null);
+  const [isLoadingContract, setIsLoadingContract] = useState(false);
+  const [isGeneratingContract, setIsGeneratingContract] = useState(false);
+  const [isLegalContractPreviewOpen, setIsLegalContractPreviewOpen] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    if (!selectedOrder) {
+      setContractDetail(null);
+      return;
+    }
+    setIsLoadingContract(true);
+    fetchOrderContract(selectedOrder.id)
+      .then((detail) => {
+        if (active) setContractDetail(detail);
+      })
+      .finally(() => {
+        if (active) setIsLoadingContract(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedOrder?.id, selectedOrder?.contract_url, selectedOrder?.status, selectedOrder?.deposit_status]);
 
   // Handover Sheet (Biên bản bàn giao) Modal State
   const [isHandoverModalOpen, setIsHandoverModalOpen] = useState(false);
@@ -239,6 +274,49 @@ export const OrdersManagement: React.FC<OrdersManagementProps> = ({ initialTab =
     if (ok) {
       setSelectedOrder((prev) => (prev ? { ...prev, contract_url: contractUrlInput.trim() } : null));
       setIsContractModalOpen(false);
+    }
+  };
+
+  // Upload Custom PDF Contract
+  const handleUploadContractPdf = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedOrder || !contractFile) return;
+    if (contractFile.size > 10 * 1024 * 1024) {
+      error('File quá lớn', 'Dung lượng file PDF tối đa là 10 MB.');
+      return;
+    }
+    setIsUploadingContract(true);
+    try {
+      const updated = await uploadOrderContractPdf(selectedOrder.id, contractFile);
+      setContractDetail(updated);
+      setSelectedOrder((prev) => (prev ? { ...prev, contract_url: updated.pdf_url || prev.contract_url } : null));
+      setContractFile(null);
+      setIsContractModalOpen(false);
+      await refreshData();
+      success('Đã tải lên file PDF hợp đồng thành công!');
+    } catch (err) {
+      error('Lỗi tải lên PDF', err instanceof Error ? err.message : 'Không thể tải lên hợp đồng PDF');
+    } finally {
+      setIsUploadingContract(false);
+    }
+  };
+
+  // Generate / Regenerate Legal PDF Contract
+  const handleGenerateLegalContract = async () => {
+    if (!selectedOrder) return;
+    setIsGeneratingContract(true);
+    try {
+      const generated = await generateOrderContract(selectedOrder.id, true);
+      setContractDetail(generated);
+      setSelectedOrder((prev) =>
+        prev ? { ...prev, contract_url: generated.pdf_url || prev.contract_url } : null
+      );
+      await refreshData();
+      success(`Đã tạo bản PDF hợp đồng ${generated.contract_number}!`);
+    } catch (err) {
+      error('Lỗi tạo PDF hợp đồng', err instanceof Error ? err.message : 'Thao tác thất bại');
+    } finally {
+      setIsGeneratingContract(false);
     }
   };
 
@@ -843,34 +921,88 @@ export const OrdersManagement: React.FC<OrdersManagementProps> = ({ initialTab =
                 </div>
               </div>
 
-              <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs">
-                <div>
-                  <p className="font-bold text-slate-800">Hợp Đồng Mua Xe Đã Ký</p>
-                  <p className="text-[11px] text-slate-500">
-                    {selectedOrder.contract_url ? 'Đã đính kèm tệp hợp đồng PDF' : 'Chưa cập nhật tài liệu hợp đồng'}
-                  </p>
+              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-2.5">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="font-bold text-slate-800">Hợp Đồng Đặt Cọc Mua Xe Điện Tử</p>
+                      {contractDetail?.status === 'active' || contractDetail?.status === 'completed' ? (
+                        <Badge variant="success" size="sm" dot>Có hiệu lực pháp lý</Badge>
+                      ) : contractDetail?.status === 'signed_pending_payment' ? (
+                        <Badge variant="warning" size="sm" dot>Đã ký — Chờ cọc</Badge>
+                      ) : contractDetail?.status === 'cancelled' ? (
+                        <Badge variant="danger" size="sm" dot>Đã hủy</Badge>
+                      ) : (
+                        <Badge variant="info" size="sm" dot>
+                          {selectedOrder.contract_url ? 'Đã đính kèm PDF' : 'Chưa xuất PDF'}
+                        </Badge>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-slate-600">
+                      {isLoadingContract
+                        ? 'Đang tải thông tin pháp lý hợp đồng...'
+                        : contractDetail
+                        ? `Số hiệu: ${contractDetail.contract_number} • ${
+                            contractDetail.signed_by_buyer
+                              ? `Bên B đã ký: ${contractDetail.signature_text || contractDetail.buyer_name}`
+                              : 'Bên B chưa ký điện tử'
+                          }`
+                        : selectedOrder.contract_url
+                        ? 'Đã đính kèm tệp hợp đồng PDF'
+                        : 'Chưa cập nhật tài liệu hợp đồng'}
+                    </p>
+                    {contractDetail?.document_hash && (
+                      <p className="font-mono text-[10px] text-slate-500 flex items-center gap-1">
+                        <ShieldCheck className="w-3 h-3 text-emerald-600 shrink-0" />
+                        <span>SHA-256: {contractDetail.document_hash.slice(0, 24)}...</span>
+                      </p>
+                    )}
+                  </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  {selectedOrder.contract_url ? (
+
+                <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-200/80">
+                  {contractDetail && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      leftIcon={<Eye className="w-3.5 h-3.5" />}
+                      onClick={() => setIsLegalContractPreviewOpen(true)}
+                    >
+                      Xem Hợp Đồng
+                    </Button>
+                  )}
+                  {(contractDetail?.pdf_url || selectedOrder.contract_url) && (
                     <a
-                      href={selectedOrder.contract_url}
+                      href={contractDetail?.pdf_url || selectedOrder.contract_url || '#'}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1 text-xs font-bold text-blue-600 hover:text-blue-700"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-blue-50 border border-blue-200 text-xs font-bold text-blue-700 hover:bg-blue-100 transition-colors"
                     >
                       <ExternalLink className="w-3.5 h-3.5" />
                       Xem PDF
                     </a>
-                  ) : null}
+                  )}
                   <Button
                     variant="secondary"
                     size="sm"
+                    leftIcon={<RefreshCw className="w-3.5 h-3.5" />}
+                    isLoading={isGeneratingContract}
+                    onClick={handleGenerateLegalContract}
+                  >
+                    {selectedOrder.contract_url ? 'Cập nhật PDF' : 'Tạo PDF Pháp Lý'}
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    leftIcon={<Upload className="w-3.5 h-3.5" />}
                     onClick={() => {
                       setContractUrlInput(selectedOrder.contract_url || '');
+                      setContractFile(null);
+                      setContractModalTab('upload');
                       setIsContractModalOpen(true);
                     }}
                   >
-                    {selectedOrder.contract_url ? 'Đổi Link' : 'Gắn Link HĐ'}
+                    Tải PDF / Gắn Link
                   </Button>
                 </div>
               </div>
@@ -1070,31 +1202,107 @@ export const OrdersManagement: React.FC<OrdersManagementProps> = ({ initialTab =
         </form>
       </Modal>
 
-      {/* Contract URL Modal */}
+      {/* Contract Upload & URL Modal */}
       <Modal
         isOpen={isContractModalOpen}
         onClose={() => setIsContractModalOpen(false)}
         title="Cập Nhật Tài Liệu Hợp Đồng Điện Tử"
       >
-        <form onSubmit={handleSaveContract} className="space-y-4 text-left">
-          <Input
-            label="Đường Dẫn Tài Liệu Hợp Đồng (PDF / Cloud Link) *"
-            required
-            placeholder="https://storage.automatch.vn/contracts/HD_2026_0903.pdf"
-            value={contractUrlInput}
-            onChange={(e) => setContractUrlInput(e.target.value)}
-          />
-
-          <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
-            <Button variant="secondary" size="md" onClick={() => setIsContractModalOpen(false)} type="button">
-              Hủy
-            </Button>
-            <Button variant="primary" size="md" type="submit">
-              Lưu Đường Dẫn
-            </Button>
+        <div className="space-y-4 text-left">
+          <div className="flex gap-2 p-1 bg-slate-100 rounded-xl">
+            <button
+              type="button"
+              onClick={() => setContractModalTab('upload')}
+              className={cn(
+                'flex-1 py-1.5 px-3 rounded-lg text-xs font-semibold transition-all',
+                contractModalTab === 'upload'
+                  ? 'bg-white text-blue-700 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              )}
+            >
+              Tải File PDF lên Storage
+            </button>
+            <button
+              type="button"
+              onClick={() => setContractModalTab('url')}
+              className={cn(
+                'flex-1 py-1.5 px-3 rounded-lg text-xs font-semibold transition-all',
+                contractModalTab === 'url'
+                  ? 'bg-white text-blue-700 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              )}
+            >
+              Dán Đường Dẫn URL
+            </button>
           </div>
-        </form>
+
+          {contractModalTab === 'upload' ? (
+            <form onSubmit={handleUploadContractPdf} className="space-y-4">
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-slate-700">
+                  Chọn tệp Hợp đồng PDF (tối đa 10 MB) *
+                </label>
+                <input
+                  type="file"
+                  accept="application/pdf,.pdf"
+                  required
+                  onChange={(e) => setContractFile(e.target.files?.[0] || null)}
+                  className="block w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 border border-slate-200 rounded-xl p-1.5"
+                />
+                {contractFile && (
+                  <p className="text-[11px] text-emerald-700 font-medium">
+                    Đã chọn: {contractFile.name} ({Math.round(contractFile.size / 1024)} KB)
+                  </p>
+                )}
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                <Button variant="secondary" size="md" onClick={() => setIsContractModalOpen(false)} type="button">
+                  Hủy
+                </Button>
+                <Button
+                  variant="primary"
+                  size="md"
+                  type="submit"
+                  isLoading={isUploadingContract}
+                  disabled={!contractFile || isUploadingContract}
+                  leftIcon={<Upload className="w-4 h-4" />}
+                >
+                  Tải Lên &amp; Lưu Hợp Đồng
+                </Button>
+              </div>
+            </form>
+          ) : (
+            <form onSubmit={handleSaveContract} className="space-y-4">
+              <Input
+                label="Đường Dẫn Tài Liệu Hợp Đồng (PDF / Cloud Link) *"
+                required
+                placeholder="https://storage.automatch.vn/contracts/HD_2026_0903.pdf"
+                value={contractUrlInput}
+                onChange={(e) => setContractUrlInput(e.target.value)}
+              />
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                <Button variant="secondary" size="md" onClick={() => setIsContractModalOpen(false)} type="button">
+                  Hủy
+                </Button>
+                <Button variant="primary" size="md" type="submit">
+                  Lưu Đường Dẫn
+                </Button>
+              </div>
+            </form>
+          )}
+        </div>
       </Modal>
+
+      {/* Full Legal Contract Preview Modal */}
+      <LegalContractPreviewModal
+        isOpen={isLegalContractPreviewOpen}
+        onClose={() => setIsLegalContractPreviewOpen(false)}
+        contract={contractDetail}
+        onRegeneratePdf={handleGenerateLegalContract}
+        isRegenerating={isGeneratingContract}
+      />
 
       {/* Vehicle Handover Minutes Modal */}
       <Modal

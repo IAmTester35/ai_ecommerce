@@ -22,7 +22,9 @@ import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { formatVnd, formatVndPrice } from '../../utils/currency';
-import { OrderStatus, DepositStatus, PaymentItem } from '../../types';
+import { ContractData, OrderStatus, DepositStatus, PaymentItem } from '../../types';
+import { contractService } from '../../services/contractService';
+import { LegalContractModal } from '../../components/order/LegalContractModal';
 import { FALLBACK_CAR_URL } from '../../constants/images';
 import { supabase } from '../../api/supabaseClient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -40,6 +42,10 @@ export default function OrderDetailScreen() {
   const [checkingPayment, setCheckingPayment] = useState(false);
   const [isOpeningPayment, setIsOpeningPayment] = useState(false);
   const [remainingSeconds, setRemainingSeconds] = useState<number>(() => getRemainingPaymentSeconds(selectedOrder));
+  const [contractDetail, setContractDetail] = useState<ContractData | null>(null);
+  const [isLoadingContract, setIsLoadingContract] = useState(false);
+  const [isGeneratingContract, setIsGeneratingContract] = useState(false);
+  const [isContractModalOpen, setIsContractModalOpen] = useState(false);
 
   // Countdown timer for 15-minute payment window
   useEffect(() => {
@@ -63,6 +69,27 @@ export default function OrderDetailScreen() {
       fetchOrderDetails(id);
     }
   }, [id, user?.id, fetchOrderDetails]);
+
+  // 1b. Fetch thông tin hợp đồng điện tử pháp lý khi đơn hàng thay đổi
+  useEffect(() => {
+    let active = true;
+    if (!id || !selectedOrder || selectedOrder.id !== id) return;
+    setIsLoadingContract(true);
+    contractService
+      .getContract(id)
+      .then((data) => {
+        if (active) setContractDetail(data);
+      })
+      .catch(() => {
+        // Bỏ qua nếu backend offline
+      })
+      .finally(() => {
+        if (active) setIsLoadingContract(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [id, selectedOrder?.id, selectedOrder?.deposit_status, selectedOrder?.contract_url, selectedOrder?.status]);
 
   // 2. Lắng nghe thay đổi Realtime từ Supabase (Webhook hoặc Admin cập nhật)
   useEffect(() => {
@@ -518,6 +545,59 @@ export default function OrderDetailScreen() {
     </>
   );
 
+  const handleGenerateContract = async () => {
+    if (!selectedOrder) return;
+    setIsGeneratingContract(true);
+    try {
+      const generated = await contractService.generateContract(selectedOrder.id, false);
+      setContractDetail(generated);
+      await fetchOrderDetails(selectedOrder.id);
+      globalAlert('Thành công', `Đã xuất bản hợp đồng điện tử ${generated.contract_number}.`);
+    } catch (err: any) {
+      globalAlert('Lỗi xuất hợp đồng', err.message || 'Không thể xuất file PDF hợp đồng lúc này.');
+    } finally {
+      setIsGeneratingContract(false);
+    }
+  };
+
+  const handleOpenFullContract = async () => {
+    if (contractDetail) {
+      setIsContractModalOpen(true);
+      return;
+    }
+    if (!selectedOrder) return;
+    setIsLoadingContract(true);
+    try {
+      const fetched = await contractService.getContract(selectedOrder.id, false);
+      if (fetched) {
+        setContractDetail(fetched);
+        setIsContractModalOpen(true);
+      } else {
+        globalAlert('Thông báo', 'Chưa tải được nội dung hợp đồng từ máy chủ.');
+      }
+    } catch (err: any) {
+      globalAlert('Lỗi tải hợp đồng', err.message || 'Không thể kết nối máy chủ hợp đồng.');
+    } finally {
+      setIsLoadingContract(false);
+    }
+  };
+
+  const resolvedPdfUrl = contractDetail?.pdf_url || selectedOrder.contract_url;
+
+  const getContractBadge = () => {
+    const st = contractDetail?.status;
+    if (st === 'active' || st === 'completed') {
+      return <Badge label="Đã có hiệu lực pháp lý" variant="success" size="xs" dot />;
+    }
+    if (st === 'signed_pending_payment') {
+      return <Badge label="Đã ký — Chờ cọc" variant="warning" size="xs" dot />;
+    }
+    if (st === 'cancelled') {
+      return <Badge label="Đã hủy" variant="danger" size="xs" dot />;
+    }
+    return <Badge label="Chưa xuất PDF" variant="primary" size="xs" dot />;
+  };
+
   const renderRightItems = () => (
     <>
       {/* Ordered Car Items */}
@@ -552,25 +632,65 @@ export default function OrderDetailScreen() {
         </Card>
       ))}
 
-      {/* Electronic Contract PDF Download */}
-      {selectedOrder.contract_url && (
-        <TouchableOpacity
-          activeOpacity={0.8}
-          style={styles.contractBox}
-          onPress={() => Linking.openURL(selectedOrder.contract_url!)}
-        >
+      {/* Electronic Legal Contract Card */}
+      <Card style={styles.legalContractCard} padding={spacing.md}>
+        <View style={styles.legalContractTop}>
           <View style={styles.contractIconCircle}>
             <Ionicons name="document-text-outline" size={16} color={colors.primaryHover} />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={styles.contractTitle}>Hợp Đồng Điện Tử</Text>
+            <Text style={styles.contractTitle}>Hồ Sơ Hợp Đồng Điện Tử (Pháp Lý)</Text>
             <Text style={styles.contractSub}>
-              Tải file hợp đồng điện tử đính kèm
+              {contractDetail?.contract_number || `Số: HĐĐC-${selectedOrder.id.slice(0, 8).toUpperCase()}`}
             </Text>
           </View>
-          <Ionicons name="download-outline" size={16} color={colors.primaryHover} />
-        </TouchableOpacity>
-      )}
+          {getContractBadge()}
+        </View>
+
+        {contractDetail?.signed_by_buyer && (
+          <Text style={styles.contractMetaText}>
+            Bên B đã ký điện tử: {contractDetail.signature_text || contractDetail.buyer_name}
+          </Text>
+        )}
+        {contractDetail?.document_hash && (
+          <Text style={styles.contractHashText} numberOfLines={1}>
+            SHA-256: {contractDetail.document_hash.slice(0, 24)}...
+          </Text>
+        )}
+
+        <View style={styles.contractActionsRow}>
+          <Button
+            title={isLoadingContract ? 'Đang tải...' : 'Xem toàn văn'}
+            variant="outline"
+            size="sm"
+            loading={isLoadingContract}
+            onPress={handleOpenFullContract}
+            icon={<Ionicons name="reader-outline" size={13} color={colors.text} />}
+            style={{ flex: 1 }}
+          />
+          {resolvedPdfUrl ? (
+            <Button
+              title="Tải PDF pháp lý"
+              variant="primary"
+              size="sm"
+              onPress={() => Linking.openURL(resolvedPdfUrl)}
+              icon={<Ionicons name="download-outline" size={13} color="#FFFFFF" />}
+              style={{ flex: 1 }}
+            />
+          ) : (
+            <Button
+              title="Xuất hợp đồng PDF"
+              variant="primary"
+              size="sm"
+              loading={isGeneratingContract}
+              disabled={isGeneratingContract}
+              onPress={handleGenerateContract}
+              icon={<Ionicons name="document-attach-outline" size={13} color="#FFFFFF" />}
+              style={{ flex: 1 }}
+            />
+          )}
+        </View>
+      </Card>
 
       {/* Action Buttons */}
       <View style={styles.bottomActions}>
@@ -625,6 +745,27 @@ export default function OrderDetailScreen() {
 
         <View style={{ height: 32 }} />
       </ResponsiveContainer>
+
+      <LegalContractModal
+        visible={isContractModalOpen}
+        onClose={() => setIsContractModalOpen(false)}
+        contract={contractDetail}
+        mode="view"
+        isGeneratingPdf={isGeneratingContract}
+        onGeneratePdf={async () => {
+          if (!selectedOrder) return;
+          setIsGeneratingContract(true);
+          try {
+            const generated = await contractService.generateContract(selectedOrder.id, false);
+            setContractDetail(generated);
+            await fetchOrderDetails(selectedOrder.id);
+          } catch (err: any) {
+            globalAlert('Lỗi xuất hợp đồng', err.message || 'Không thể xuất file PDF hợp đồng.');
+          } finally {
+            setIsGeneratingContract(false);
+          }
+        }}
+      />
     </View>
   );
 }
@@ -1005,6 +1146,32 @@ const styles = StyleSheet.create({
   contractSub: {
     color: colors.textMuted,
     fontSize: 9.5,
+  },
+  legalContractCard: {
+    marginTop: spacing.xs,
+    borderWidth: 1,
+    borderColor: 'rgba(59, 130, 246, 0.25)',
+    gap: spacing.xs + 2,
+  },
+  legalContractTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  contractMetaText: {
+    color: colors.success,
+    fontSize: 10.5,
+    fontWeight: typography.weights.medium,
+  },
+  contractHashText: {
+    color: colors.textMuted,
+    fontSize: 9.5,
+    fontFamily: 'monospace',
+  },
+  contractActionsRow: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+    marginTop: 2,
   },
   bottomActions: {
     flexDirection: 'row',

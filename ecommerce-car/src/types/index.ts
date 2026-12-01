@@ -178,6 +178,95 @@ export interface PaymentStatusResponse {
   is_processing?: boolean;
   amount?: number;
   zp_trans_id?: string;
+  contract_url?: string;
+}
+
+export type ContractStatus =
+  | 'draft'
+  | 'signed_pending_payment'
+  | 'active'
+  | 'completed'
+  | 'cancelled';
+
+export interface ContractPreviewItem {
+  car_id?: string | null;
+  make: string;
+  model: string;
+  year?: number | null;
+  price: number;
+  quantity: number;
+  engine_hp?: number | null;
+  fuel_type?: string | null;
+  transmission?: string | null;
+}
+
+export interface ContractClause {
+  title: string;
+  paragraphs: string[];
+}
+
+export interface ContractData {
+  order_id: string;
+  contract_number: string;
+  status: ContractStatus;
+  status_label: string;
+  pdf_url?: string | null;
+  document_hash: string;
+  version: number;
+  signed_by_buyer: boolean;
+  signed_at?: string | null;
+  signature_text?: string | null;
+  buyer_name: string;
+  buyer_phone: string;
+  buyer_email: string;
+  buyer_id_number: string;
+  buyer_address: string;
+  seller_name: string;
+  showroom_name: string;
+  showroom_address: string;
+  showroom_phone: string;
+  total_amount: number;
+  total_amount_words: string;
+  deposit_amount: number;
+  deposit_amount_words: string;
+  remaining_amount: number;
+  remaining_amount_words: string;
+  discount_amount: number;
+  app_trans_id?: string | null;
+  is_custom_upload: boolean;
+  generated_at: string;
+  items: ContractPreviewItem[];
+  clauses: ContractClause[];
+}
+
+export interface ContractPreviewRequest {
+  buyer_name: string;
+  buyer_phone?: string;
+  buyer_email?: string;
+  buyer_id_number?: string;
+  buyer_address?: string;
+  showroom_id?: string;
+  showroom_name?: string;
+  showroom_address?: string;
+  showroom_phone?: string;
+  items: ContractPreviewItem[];
+  total_amount: number;
+  deposit_amount: number;
+  remaining_amount: number;
+  discount_amount?: number;
+  voucher_code?: string;
+  note?: string;
+}
+
+export interface ContractSignRequest {
+  order_id: string;
+  buyer_name: string;
+  buyer_phone?: string;
+  buyer_email?: string;
+  buyer_id_number?: string;
+  buyer_address?: string;
+  signature_text: string;
+  agreed_terms: boolean;
 }
 
 export interface BroadcastNotificationRequest {

@@ -1,6 +1,7 @@
 from typing import AsyncGenerator, List, Dict, Any, Optional
-from google import genai
+from google.genai import types
 from core.config import settings
+from core.dependencies import genai_client
 from models.schemas import ExtractedConstraints
 from services.pricing import calculate_car_price_vnd, format_vnd_str
 from services.test_drive_tool import (
@@ -8,11 +9,6 @@ from services.test_drive_tool import (
     lookup_test_drives,
     cancel_test_drive,
     reschedule_test_drive
-)
-
-# Khởi tạo Client theo chuẩn google-genai
-client = genai.Client(
-    api_key=settings.GEMINI_API_KEY,
 )
 
 async def extract_constraints(query: str) -> ExtractedConstraints:
@@ -49,17 +45,34 @@ async def extract_constraints(query: str) -> ExtractedConstraints:
       4. Capture soft preferences (e.g. "tốt nhất là 4WD" -> "prefer 4WD/AWD four-wheel drive over RWD/FWD").
     """
 
-    response = await client.aio.models.generate_content(
+    response = await genai_client.aio.models.generate_content(
         model=settings.GEMINI_MODEL_EXTRACT,
         contents=prompt,
-        config={
-            'response_mime_type': 'application/json',
-            'response_schema': ExtractedConstraints,
-            'temperature': 0,
-        }
+        config=types.GenerateContentConfig(
+            response_mime_type="application/json",
+            response_schema=ExtractedConstraints,
+            temperature=0,
+        ),
     )
 
-    return response.parsed
+    if response.parsed is not None:
+        return response.parsed
+    if response.text:
+        return ExtractedConstraints.model_validate_json(response.text)
+    raise ValueError("Empty structured response from Gemini extract_constraints")
+
+def _extract_chunk_text(chunk: types.GenerateContentResponse) -> str:
+    """Trích xuất an toàn phần text từ stream chunk, bỏ qua thought và non-text parts."""
+    if not chunk.candidates:
+        return ""
+    content = chunk.candidates[0].content
+    if not content or not content.parts:
+        return ""
+    return "".join(
+        part.text
+        for part in content.parts
+        if part.text and not part.thought
+    )
 
 async def generate_ai_response(
     query: str,
@@ -100,17 +113,18 @@ async def generate_ai_response(
         2. Inform the user that your system specializes exclusively in searching and recommending cars/automobiles.
         3. Politely invite them to rephrase their query with car preferences (e.g., budget, body style, or car requirements).
         """
-        response_stream = await client.aio.models.generate_content_stream(
+        response_stream = await genai_client.aio.models.generate_content_stream(
             model=settings.GEMINI_MODEL_GEN,
             contents=prompt,
-            config={
-                'max_output_tokens': 150,
-                'thinking_config': {'thinking_budget': 1}
-            }
+            config=types.GenerateContentConfig(
+                max_output_tokens=150,
+                thinking_config=types.ThinkingConfig(thinking_budget=1),
+            ),
         )
         async for chunk in response_stream:
-            if chunk.text:
-                yield chunk.text
+            text = _extract_chunk_text(chunk)
+            if text:
+                yield text
         return
 
     cars_info = ""
@@ -210,16 +224,17 @@ async def generate_ai_response(
        - When consulting cars, end with 1 short sentence asking if they want to view full specs or book a test drive.
     """
 
-    chat = client.aio.chats.create(
+    chat = genai_client.aio.chats.create(
         model=settings.GEMINI_MODEL_GEN,
-        config={
-            'tools': [book_test_drive, lookup_test_drives, cancel_test_drive, reschedule_test_drive],
-            'max_output_tokens': 800,
-            'thinking_config': {'thinking_budget': 1}
-        }
+        config=types.GenerateContentConfig(
+            tools=[book_test_drive, lookup_test_drives, cancel_test_drive, reschedule_test_drive],
+            max_output_tokens=800,
+            thinking_config=types.ThinkingConfig(thinking_budget=1),
+        ),
     )
     response_stream = await chat.send_message_stream(prompt)
 
     async for chunk in response_stream:
-        if chunk.text:
-            yield chunk.text
+        text = _extract_chunk_text(chunk)
+        if text:
+            yield text

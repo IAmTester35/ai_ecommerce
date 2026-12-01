@@ -26,6 +26,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
+# Cài đặt font Serif chuẩn Unicode tiếng Việt (Liberation Serif) cho ReportLab PDF
+RUN apt-get update && apt-get install -y --no-install-recommends fonts-liberation && \
+    rm -rf /var/lib/apt/lists/*
+
 # Tạo non-root user để tăng tính bảo mật
 RUN groupadd --system --gid 1001 appgroup && \
     useradd --system --uid 1001 --gid appgroup appuser

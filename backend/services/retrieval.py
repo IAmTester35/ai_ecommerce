@@ -3,15 +3,13 @@ import logging
 import asyncio
 from typing import List, Dict, Tuple, Any, Optional
 import httpx
-from google import genai
+from google.genai import types
 
 from core.config import settings
-from core.dependencies import supabase
+from core.dependencies import supabase, genai_client
 from services.pricing import calculate_car_price_vnd, format_vnd_str
 
 logger = logging.getLogger(__name__)
-
-ai_client = genai.Client(api_key=settings.GEMINI_API_KEY)
 
 async def jina_rerank(query: str, documents: List[str], top_n: int = 3) -> List[Dict[str, Any]]:
     """
@@ -51,10 +49,10 @@ async def get_embedding(text: str) -> List[float]:
     """
     Tạo vector embedding 768 chiều từ Gemini Embedding.
     """
-    response = await ai_client.aio.models.embed_content(
+    response = await genai_client.aio.models.embed_content(
         model=settings.GEMINI_MODEL_EMBED,
         contents=text,
-        config={'output_dimensionality': 768}
+        config=types.EmbedContentConfig(output_dimensionality=768),
     )
     return response.embeddings[0].values
 

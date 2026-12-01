@@ -7,8 +7,9 @@ from fastapi.responses import RedirectResponse, JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 
 from core.config import settings
+from core.dependencies import genai_client
 from core.logger import setup_logging
-from routers import ai_search, payment, notifications, reviews
+from routers import ai_search, payment, notifications, reviews, contracts
 
 # Cấu hình logging chuẩn có màu ANSI và lọc spam healthcheck
 setup_logging(level=logging.INFO)
@@ -21,6 +22,10 @@ async def lifespan(app: FastAPI):
     logger.info(f"🔧 CORS Origins: {settings.cors_origins}")
     logger.info("==========================================")
     yield
+    try:
+        await genai_client.aio.aclose()
+    except Exception as e:
+        logger.warning(f"Error closing Google GenAI async client: {e}")
     logger.info("🛑 AutoMatch AI Backend is shutting down...")
 
 app = FastAPI(
@@ -80,6 +85,7 @@ app.include_router(ai_search.router)
 app.include_router(payment.router)
 app.include_router(notifications.router)
 app.include_router(reviews.router)
+app.include_router(contracts.router)
 
 if __name__ == "__main__":
     import uvicorn

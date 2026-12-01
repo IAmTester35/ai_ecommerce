@@ -12,6 +12,7 @@ from supabase import Client
 
 from core.config import settings
 from models.payment import CreatePaymentRequest
+from services.contract_service import contract_service
 
 logger = logging.getLogger(__name__)
 
@@ -153,6 +154,12 @@ class ZaloPayService:
                         "app_trans_id": app_trans_id
                     }).eq("id", order_id).execute
                 )
+                try:
+                    await contract_service.sync_contract_on_payment_paid(
+                        order_id, db, app_trans_id=app_trans_id
+                    )
+                except Exception as contract_err:
+                    logger.warning(f"Could not sync legal contract on callback for {order_id}: {contract_err}")
 
             # Lưu thông báo vào Supabase bất đồng bộ
             if user_id:
@@ -202,6 +209,22 @@ class ZaloPayService:
                     }).eq("app_trans_id", app_trans_id).execute
                 )
                 logger.info(f"Auto-synchronized order status to deposit_paid for app_trans_id {app_trans_id}")
+                try:
+                    order_lookup = await asyncio.to_thread(
+                        db.table("orders")
+                        .select("id")
+                        .eq("app_trans_id", app_trans_id)
+                        .maybe_single()
+                        .execute
+                    )
+                    if order_lookup and order_lookup.data and order_lookup.data.get("id"):
+                        synced_contract = await contract_service.sync_contract_on_payment_paid(
+                            order_lookup.data["id"], db, app_trans_id=app_trans_id
+                        )
+                        if synced_contract and synced_contract.pdf_url:
+                            result["contract_url"] = synced_contract.pdf_url
+                except Exception as contract_err:
+                    logger.warning(f"Could not sync legal contract on status check for {app_trans_id}: {contract_err}")
             except Exception as sync_err:
                 logger.warning(f"Could not auto-sync order for app_trans_id {app_trans_id}: {sync_err}")
         elif result.get("return_code") == 2 and (result.get("is_processing") or result.get("sub_return_code") == -86):

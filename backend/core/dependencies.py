@@ -1,5 +1,6 @@
 import asyncio
 from fastapi import Header, HTTPException
+from google import genai
 from supabase import create_client, Client
 from core.config import settings
 
@@ -8,6 +9,9 @@ if not settings.SUPABASE_URL or not settings.SUPABASE_KEY:
     raise RuntimeError("SUPABASE_URL and SUPABASE_KEY must be configured in environment variables.")
 
 supabase: Client = create_client(settings.SUPABASE_URL, settings.SUPABASE_KEY)
+
+# Khởi tạo Google GenAI client tập trung (mặc định API v1 & httpx2 từ google-genai >= 3.0)
+genai_client = genai.Client(api_key=settings.GEMINI_API_KEY)
 
 def get_supabase() -> Client:
     return supabase
@@ -52,3 +56,23 @@ async def get_optional_user_id(authorization: str = Header(None)) -> str | None:
     Trích xuất user_id nếu có token hợp lệ, trả về None nếu là khách vãng lai (guest).
     """
     return await _extract_user_id_from_header(authorization)
+
+async def get_user_role(user_id: str) -> str | None:
+    """
+    Truy vấn vai trò người dùng từ bảng profiles ('user', 'manager', 'owner').
+    """
+    if not user_id:
+        return None
+    try:
+        res = await asyncio.to_thread(
+            supabase.table("profiles")
+            .select("role")
+            .eq("id", user_id)
+            .maybe_single()
+            .execute
+        )
+        if res and res.data:
+            return res.data.get("role")
+    except Exception:
+        return None
+    return None

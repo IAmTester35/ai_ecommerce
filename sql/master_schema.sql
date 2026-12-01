@@ -25,6 +25,7 @@ DROP TABLE IF EXISTS car_qa CASCADE;
 DROP TABLE IF EXISTS chat_sessions CASCADE;
 DROP TABLE IF EXISTS reviews CASCADE;
 DROP TABLE IF EXISTS order_items CASCADE;
+DROP TABLE IF EXISTS contracts CASCADE;
 DROP TABLE IF EXISTS orders CASCADE;
 DROP TABLE IF EXISTS test_drives CASCADE;
 DROP TABLE IF EXISTS saved_cars CASCADE;
@@ -171,6 +172,29 @@ CREATE TABLE order_items (
     created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
+-- 3.8b Contracts (Hợp đồng đặt cọc & mua bán xe điện tử)
+CREATE TABLE contracts (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    order_id UUID UNIQUE NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+    contract_number TEXT UNIQUE NOT NULL,
+    status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'signed_pending_payment', 'active', 'completed', 'cancelled', 'superseded')),
+    buyer_name TEXT NOT NULL,
+    buyer_phone TEXT,
+    buyer_email TEXT,
+    buyer_id_number TEXT,
+    buyer_address TEXT,
+    signed_by_buyer BOOLEAN NOT NULL DEFAULT FALSE,
+    signed_at TIMESTAMPTZ,
+    signature_text TEXT,
+    signature_ip TEXT,
+    document_hash TEXT,
+    pdf_url TEXT,
+    version INT NOT NULL DEFAULT 1,
+    is_custom_upload BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
 -- 3.9 Reviews
 CREATE TABLE reviews (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -265,6 +289,8 @@ CREATE INDEX IF NOT EXISTS idx_chat_sessions_user_id ON chat_sessions(user_id);
 CREATE INDEX IF NOT EXISTS idx_chat_sessions_user_created ON chat_sessions(user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_order_items_order_id ON order_items(order_id);
 CREATE INDEX IF NOT EXISTS idx_order_items_car_id ON order_items(car_id);
+CREATE INDEX IF NOT EXISTS idx_contracts_order_id ON contracts(order_id);
+CREATE INDEX IF NOT EXISTS idx_contracts_contract_number ON contracts(contract_number);
 CREATE INDEX IF NOT EXISTS idx_notifications_user_id ON notifications(user_id);
 CREATE INDEX IF NOT EXISTS idx_car_qa_car_id ON car_qa(car_id);
 CREATE INDEX IF NOT EXISTS idx_car_qa_user_id ON car_qa(user_id);
@@ -692,6 +718,7 @@ ALTER TABLE saved_cars ENABLE ROW LEVEL SECURITY;
 ALTER TABLE test_drives ENABLE ROW LEVEL SECURITY;
 ALTER TABLE orders ENABLE ROW LEVEL SECURITY;
 ALTER TABLE order_items ENABLE ROW LEVEL SECURITY;
+ALTER TABLE contracts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE reviews ENABLE ROW LEVEL SECURITY;
 ALTER TABLE car_qa ENABLE ROW LEVEL SECURITY;
 ALTER TABLE viewed_cars ENABLE ROW LEVEL SECURITY;
@@ -754,6 +781,40 @@ CREATE POLICY "Order items select policy" ON order_items
 
 CREATE POLICY "Order items owner full access" ON order_items 
   FOR ALL USING (get_my_role() = 'owner');
+
+-- 5.6b CONTRACTS POLICIES
+CREATE POLICY "Contracts select policy" ON contracts
+  FOR SELECT USING (
+    EXISTS (
+      SELECT 1 FROM orders
+      WHERE orders.id = contracts.order_id
+      AND orders.user_id = auth.uid()
+    )
+    OR get_my_role() IN ('manager', 'owner')
+  );
+
+CREATE POLICY "Contracts buyer insert policy" ON contracts
+  FOR INSERT WITH CHECK (
+    EXISTS (
+      SELECT 1 FROM orders
+      WHERE orders.id = contracts.order_id
+      AND orders.user_id = auth.uid()
+    )
+    OR get_my_role() IN ('manager', 'owner')
+  );
+
+CREATE POLICY "Contracts buyer update policy" ON contracts
+  FOR UPDATE USING (
+    EXISTS (
+      SELECT 1 FROM orders
+      WHERE orders.id = contracts.order_id
+      AND orders.user_id = auth.uid()
+    )
+    OR get_my_role() IN ('manager', 'owner')
+  );
+
+CREATE POLICY "Contracts admin full access" ON contracts
+  FOR ALL USING (get_my_role() IN ('manager', 'owner'));
 
 -- 5.7 CART ITEMS POLICIES
 CREATE POLICY "Cart items user policy" ON cart_items 

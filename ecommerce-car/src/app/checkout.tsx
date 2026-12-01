@@ -24,7 +24,9 @@ import { Card } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
 import { formatVnd, formatVndPrice, toVndAmount } from '../utils/currency';
 import { FALLBACK_CAR_URL } from '../constants/images';
-import { Showroom, Voucher } from '../types';
+import { ContractData, Showroom, Voucher } from '../types';
+import { contractService } from '../services/contractService';
+import { LegalContractModal } from '../components/order/LegalContractModal';
 import { supabase } from '../api/supabaseClient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { safeBack } from '../utils/navigation';
@@ -50,11 +52,24 @@ export default function CheckoutScreen() {
   const [name, setName] = useState(profile?.full_name || '');
   const [phone, setPhone] = useState(profile?.phone || '');
   const [email, setEmail] = useState(user?.email || '');
+  const [buyerIdNumber, setBuyerIdNumber] = useState('');
+  const [buyerAddress, setBuyerAddress] = useState('');
   const [note, setNote] = useState('');
   const [voucherInput, setVoucherInput] = useState('');
   const [isApplyingVoucher, setIsApplyingVoucher] = useState(false);
   const selectedPaymentMethod = 'zalopay';
   const [agreedTerms, setAgreedTerms] = useState(false);
+  const [signatureText, setSignatureText] = useState(profile?.full_name || '');
+  const [signatureTouched, setSignatureTouched] = useState(false);
+  const [previewContractData, setPreviewContractData] = useState<ContractData | null>(null);
+  const [isContractModalOpen, setIsContractModalOpen] = useState(false);
+  const [isLoadingContractPreview, setIsLoadingContractPreview] = useState(false);
+
+  useEffect(() => {
+    if (!signatureTouched) {
+      setSignatureText(name);
+    }
+  }, [name, signatureTouched]);
 
   const fallbackImage = FALLBACK_CAR_URL;
 
@@ -135,8 +150,19 @@ export default function CheckoutScreen() {
       return;
     }
 
+    if (buyerIdNumber.trim() && !/^\d{9,12}$/.test(buyerIdNumber.trim())) {
+      globalAlert('CCCD/CMND không hợp lệ', 'Số CCCD/CMND phải gồm từ 9 đến 12 chữ số.');
+      return;
+    }
+
     if (!agreedTerms) {
       globalAlert('Điều khoản', 'Vui lòng đồng ý với điều khoản đặt cọc và hợp đồng điện tử.');
+      return;
+    }
+
+    const effectiveSignature = (signatureText || name).trim();
+    if (!effectiveSignature) {
+      globalAlert('Chữ ký điện tử', 'Vui lòng nhập họ tên chữ ký điện tử để xác nhận hợp đồng.');
       return;
     }
 
@@ -146,6 +172,20 @@ export default function CheckoutScreen() {
     }
 
     try {
+      // Snapshot cart items before checkout clears cart state
+      const contractItemsSnapshot = items.map((item) => {
+        const itemPriceVnd = toVndAmount(item.car?.price, {
+          engineHp: item.car?.engine_hp,
+          fuelType: item.car?.metadata?.engine_fuel_type || item.car?.metadata?.fuel_type,
+        });
+        return {
+          id: item.car_id,
+          name: item.car ? `${item.car.make} ${item.car.model} (Cọc 10%)` : 'Xe ô tô AutoMatch (Cọc 10%)',
+          price: Math.round(itemPriceVnd * 0.10),
+          itemCount: item.quantity,
+        };
+      });
+
       // Step 1: Create Supabase Order via checkout_cart RPC
       const orderId = await checkout(
         user.id,
@@ -169,6 +209,22 @@ export default function CheckoutScreen() {
         console.warn('[checkout] Could not update order with phone/name:', orderUpdateErr);
       }
 
+      // Step 1.15: Persist buyer e-signature and generate draft legal PDF contract
+      try {
+        await contractService.signContract({
+          order_id: orderId,
+          buyer_name: name.trim(),
+          buyer_phone: phone.trim(),
+          buyer_email: email.trim(),
+          buyer_id_number: buyerIdNumber.trim(),
+          buyer_address: buyerAddress.trim(),
+          signature_text: effectiveSignature,
+          agreed_terms: true,
+        });
+      } catch (contractErr) {
+        console.warn('[checkout] Could not generate/sign contract immediately:', contractErr);
+      }
+
       // Step 1.2: Sync phone & name to user profile & auth metadata if provided
       if (phone.trim() || name.trim()) {
         try {
@@ -186,18 +242,7 @@ export default function CheckoutScreen() {
 
       if (selectedPaymentMethod === 'zalopay') {
         // Step 2: Build ZaloPay payload with deposit prices
-        const paymentItems = items.map((item) => {
-          const itemPriceVnd = toVndAmount(item.car?.price, {
-            engineHp: item.car?.engine_hp,
-            fuelType: item.car?.metadata?.engine_fuel_type || item.car?.metadata?.fuel_type,
-          });
-          return {
-            id: item.car_id,
-            name: item.car ? `${item.car.make} ${item.car.model} (Cọc 10%)` : 'Xe ô tô AutoMatch (Cọc 10%)',
-            price: Math.round(itemPriceVnd * 0.10),
-            itemCount: item.quantity,
-          };
-        });
+        const paymentItems = contractItemsSnapshot;
 
         const payload = {
           order_id: orderId,
@@ -243,6 +288,53 @@ export default function CheckoutScreen() {
       }
     } catch (err: any) {
       globalAlert('Lỗi đặt cọc', err.message || 'Có lỗi xảy ra trong quá trình xử lý.');
+    }
+  };
+
+  const handleOpenContractPreview = async () => {
+    setIsLoadingContractPreview(true);
+    try {
+      const previewPayload = {
+        buyer_name: name.trim() || 'Quý khách hàng',
+        buyer_phone: phone.trim(),
+        buyer_email: email.trim(),
+        buyer_id_number: buyerIdNumber.trim(),
+        buyer_address: buyerAddress.trim(),
+        showroom_id: selectedShowroom?.id,
+        showroom_name: selectedShowroom?.name,
+        showroom_address: selectedShowroom?.address,
+        showroom_phone: selectedShowroom?.phone || undefined,
+        items: items.map((item) => ({
+          car_id: item.car_id,
+          make: item.car?.make || 'AutoMatch',
+          model: item.car?.model || 'Vehicle',
+          year: item.car?.year,
+          price: toVndAmount(item.car?.price, {
+            engineHp: item.car?.engine_hp,
+            fuelType: item.car?.metadata?.engine_fuel_type || item.car?.metadata?.fuel_type,
+          }),
+          quantity: item.quantity,
+          engine_hp: item.car?.engine_hp,
+          fuel_type: item.car?.metadata?.engine_fuel_type || item.car?.metadata?.fuel_type,
+          transmission: item.car?.metadata?.transmission_type,
+        })),
+        total_amount: netTotalVnd,
+        deposit_amount: depositAmountVnd,
+        remaining_amount: remainingAmountVnd,
+        discount_amount: discountAmount,
+        voucher_code: appliedVoucher?.code,
+        note: note.trim() || undefined,
+      };
+      const data = await contractService.previewContract(previewPayload);
+      setPreviewContractData(data);
+      setIsContractModalOpen(true);
+    } catch (err: any) {
+      globalAlert(
+        'Không thể tải bản xem trước',
+        err.message || 'Vui lòng kiểm tra kết nối backend để xem toàn văn hợp đồng.'
+      );
+    } finally {
+      setIsLoadingContractPreview(false);
     }
   };
 
@@ -591,6 +683,30 @@ export default function CheckoutScreen() {
               </View>
 
               <View style={styles.inputGroup}>
+                <Text style={styles.label}>Số CCCD / CMND (Ghi trên hợp đồng)</Text>
+                <TextInput
+                  style={styles.input}
+                  value={buyerIdNumber}
+                  onChangeText={setBuyerIdNumber}
+                  keyboardType="number-pad"
+                  maxLength={12}
+                  placeholder="001095001234 (9-12 số)"
+                  placeholderTextColor={colors.textMuted}
+                />
+              </View>
+
+              <View style={styles.inputGroup}>
+                <Text style={styles.label}>Địa chỉ thường trú / liên hệ</Text>
+                <TextInput
+                  style={styles.input}
+                  value={buyerAddress}
+                  onChangeText={setBuyerAddress}
+                  placeholder="Số nhà, đường, quận/huyện, tỉnh/thành phố"
+                  placeholderTextColor={colors.textMuted}
+                />
+              </View>
+
+              <View style={styles.inputGroup}>
                 <Text style={styles.label}>Ghi chú đơn hàng</Text>
                 <TextInput
                   style={[styles.input, styles.textArea]}
@@ -631,6 +747,43 @@ export default function CheckoutScreen() {
                 </View>
               </View>
               <Ionicons name="checkmark-circle" size={16} color={colors.primaryHover} />
+            </View>
+
+            {/* Legal Electronic Contract Preview & E-Signature */}
+            <View style={styles.legalContractCard}>
+              <View style={styles.legalContractHeader}>
+                <View style={styles.legalContractIcon}>
+                  <Ionicons name="document-text-outline" size={16} color={colors.primaryHover} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.legalContractTitle}>Hợp đồng đặt cọc điện tử (Pháp lý)</Text>
+                  <Text style={styles.legalContractSub}>
+                    Theo BLDS 2015 (Điều 328) &amp; Luật Giao dịch điện tử 2023
+                  </Text>
+                </View>
+                <Button
+                  title={isLoadingContractPreview ? 'Đang tải...' : 'Xem toàn văn'}
+                  variant="outline"
+                  size="sm"
+                  loading={isLoadingContractPreview}
+                  disabled={isLoadingContractPreview}
+                  onPress={handleOpenContractPreview}
+                />
+              </View>
+
+              <View style={styles.inputGroup}>
+                <Text style={styles.label}>Chữ ký điện tử Bên B (Nhập họ tên xác nhận) *</Text>
+                <TextInput
+                  style={styles.input}
+                  value={signatureText}
+                  onChangeText={(txt) => {
+                    setSignatureTouched(true);
+                    setSignatureText(txt);
+                  }}
+                  placeholder="Nguyễn Văn A"
+                  placeholderTextColor={colors.textMuted}
+                />
+              </View>
             </View>
 
             {/* Terms Checkbox */}
@@ -686,6 +839,19 @@ export default function CheckoutScreen() {
 
         <View style={{ height: Math.max(insets.bottom + 20, 40) }} />
       </ResponsiveContainer>
+
+      <LegalContractModal
+        visible={isContractModalOpen}
+        onClose={() => setIsContractModalOpen(false)}
+        contract={previewContractData}
+        mode="checkout"
+        initialSignature={signatureText || name}
+        onConfirmSign={(signedName) => {
+          setSignatureTouched(true);
+          setSignatureText(signedName);
+          setAgreedTerms(true);
+        }}
+      />
     </View>
   );
 }
@@ -1184,5 +1350,37 @@ const styles = StyleSheet.create({
   guestBannerLink: {
     color: colors.primaryHover,
     fontWeight: typography.weights.bold,
+  },
+  legalContractCard: {
+    backgroundColor: colors.surfaceElevated,
+    borderRadius: radii.md,
+    padding: spacing.md,
+    gap: spacing.sm,
+    marginTop: spacing.xs,
+    borderWidth: 1,
+    borderColor: 'rgba(59, 130, 246, 0.25)',
+  },
+  legalContractHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  legalContractIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: 'rgba(37, 99, 235, 0.14)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  legalContractTitle: {
+    color: colors.text,
+    fontSize: typography.sizes.xs,
+    fontWeight: typography.weights.semibold,
+  },
+  legalContractSub: {
+    color: colors.textMuted,
+    fontSize: 10,
+    marginTop: 1,
   },
 });
