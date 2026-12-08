@@ -455,8 +455,8 @@ export default function OrderDetailScreen() {
                     statusResult.return_code === 1
                       ? 'Thành công'
                       : statusResult.sub_return_code === -86
-                      ? 'Chưa thanh toán (-86)'
-                      : `Mã ${statusResult.return_code}`
+                        ? 'Chưa thanh toán (-86)'
+                        : `Mã ${statusResult.return_code}`
                   }
                   variant={statusResult.return_code === 1 ? 'success' : 'warning'}
                   size="sm"
@@ -523,21 +523,6 @@ export default function OrderDetailScreen() {
                 loading={checkingPayment || isProcessing}
                 icon={<Ionicons name="refresh" size={12} color={colors.primaryHover} />}
               />
-              <View style={styles.sandboxGuideBox}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 }}>
-                  <Ionicons name="card-outline" size={13} color={colors.primaryHover} />
-                  <Text style={styles.sandboxGuideTitle}>Hướng dẫn test ZaloPay Sandbox</Text>
-                </View>
-                <Text style={styles.sandboxGuideDesc}>
-                  Sandbox không nhận app hoặc thẻ thật. Chọn <Text style={{ fontWeight: '700', color: colors.text }}>"Thẻ ATM"</Text> trên cổng ZaloPay và điền:
-                </Text>
-                <View style={styles.sandboxTable}>
-                  <Text style={styles.sandboxRowText}><Text style={styles.sandboxRowLabel}>Ngân hàng:</Text> NCB</Text>
-                  <Text style={styles.sandboxRowText}><Text style={styles.sandboxRowLabel}>Số thẻ:</Text> 9704 1985 2619 1432 198</Text>
-                  <Text style={styles.sandboxRowText}><Text style={styles.sandboxRowLabel}>Chủ thẻ:</Text> NGUYEN VAN A</Text>
-                  <Text style={styles.sandboxRowText}><Text style={styles.sandboxRowLabel}>Phát hành:</Text> 07/15  |  <Text style={styles.sandboxRowLabel}>OTP:</Text> 111111</Text>
-                </View>
-              </View>
             </View>
           )}
         </Card>
