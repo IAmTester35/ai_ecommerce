@@ -32,6 +32,7 @@ import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { formatVndPrice } from '../../components/ui/PriceTag';
 import { CarResponse } from '../../types';
+import { carService } from '../../services/carService';
 import { ASSET_IMAGES, FALLBACK_CAR_URL } from '../../constants/images';
 
 const CATEGORY_OPTIONS: PillOption<string>[] = [
@@ -51,7 +52,7 @@ const LUXURY_BRANDS = [
   { id: 'Tesla', name: 'Tesla' },
   { id: 'Lexus', name: 'Lexus' },
   { id: 'Audi', name: 'Audi' },
-  { id: 'VinFast', name: 'VinFast' },
+  { id: 'Land Rover', name: 'Land Rover' },
 ];
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -66,6 +67,8 @@ export default function HomeScreen() {
 
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [selectedBrand, setSelectedBrand] = useState<string>('all');
+  const [brandCars, setBrandCars] = useState<CarResponse[] | null>(null);
+  const [isBrandLoading, setIsBrandLoading] = useState<boolean>(false);
   const [activeHeroIndex, setActiveHeroIndex] = useState<number>(0);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
 
@@ -73,6 +76,38 @@ export default function HomeScreen() {
     fetchTopCars();
     fetchNotifications();
   }, [fetchTopCars, fetchNotifications]);
+
+  useEffect(() => {
+    if (selectedBrand === 'all') {
+      setBrandCars(null);
+      setIsBrandLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setIsBrandLoading(true);
+    carService
+      .getCarsWithFilter({ make: selectedBrand, limit: 20 })
+      .then((cars) => {
+        if (!cancelled) {
+          setBrandCars(cars);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setBrandCars([]);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setIsBrandLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedBrand]);
 
   const handleRefresh = useCallback(async () => {
     setIsRefreshing(true);
@@ -111,11 +146,21 @@ export default function HomeScreen() {
   };
 
   const filteredCars = useMemo(() => {
-    return topCars.filter((c) => {
+    const sourceCars = selectedBrand !== 'all' && brandCars !== null ? brandCars : topCars;
+    return sourceCars.filter((c) => {
+      const bodyType = (c.metadata?.body_type || c.metadata?.vehicle_style || '').toLowerCase();
+      const fuelType = (c.metadata?.fuel_type || c.metadata?.engine_fuel_type || '').toLowerCase();
+      const catLower = selectedCategory.toLowerCase();
+
       const matchCat =
         selectedCategory === 'all' ||
-        c.metadata?.body_type?.includes(selectedCategory) ||
-        c.metadata?.fuel_type?.includes(selectedCategory);
+        bodyType.includes(catLower) ||
+        fuelType.includes(catLower) ||
+        (selectedCategory === 'Điện' && (fuelType.includes('electric') || fuelType.includes('điện'))) ||
+        (selectedCategory === '7 chỗ' &&
+          (bodyType.includes('minivan') ||
+            bodyType.includes('suv') ||
+            (c.metadata?.seating_capacity || 0) >= 7));
 
       const matchBrand =
         selectedBrand === 'all' ||
@@ -123,14 +168,15 @@ export default function HomeScreen() {
 
       return matchCat && matchBrand;
     });
-  }, [topCars, selectedCategory, selectedBrand]);
+  }, [topCars, brandCars, selectedCategory, selectedBrand]);
 
   const trendingCars = topCars.slice(0, 5);
   const electricAndLuxuryCars = topCars
     .filter(
       (c) =>
         c.metadata?.fuel_type?.includes('Điện') ||
-        c.metadata?.fuel_type?.includes('Electric') ||
+        c.metadata?.fuel_type?.toLowerCase().includes('electric') ||
+        c.metadata?.engine_fuel_type?.toLowerCase().includes('electric') ||
         (c.price || 0) >= 2000000000
     )
     .slice(0, 4);
@@ -411,7 +457,7 @@ export default function HomeScreen() {
         />
 
         {/* Filtered Cars Horizontal Stream */}
-        {isLoading ? (
+        {isLoading || isBrandLoading ? (
           <ActivityIndicator color={colors.primaryHover} size="small" style={{ marginVertical: 24 }} />
         ) : (
           <FlatList

@@ -2,20 +2,54 @@ import { supabase } from '../api/supabaseClient';
 import { Car, CarFilterParams, SavedCar } from '../types';
 import { vndToUsd } from '../utils/currency';
 
+function diversifyCarsByMake(cars: Car[], limit: number): Car[] {
+  const buckets = new Map<string, Car[]>();
+  for (const car of cars) {
+    const key = (car.make || 'unknown').toLowerCase();
+    const list = buckets.get(key);
+    if (list) {
+      list.push(car);
+    } else {
+      buckets.set(key, [car]);
+    }
+  }
+
+  const result: Car[] = [];
+  const queues = Array.from(buckets.values());
+  let round = 0;
+
+  while (result.length < limit) {
+    let addedInRound = false;
+    for (const queue of queues) {
+      if (round < queue.length) {
+        result.push(queue[round]);
+        addedInRound = true;
+        if (result.length >= limit) break;
+      }
+    }
+    if (!addedInRound) break;
+    round++;
+  }
+
+  return result;
+}
+
 export const carService = {
   getTopCars: async (limit = 20): Promise<Car[]> => {
+    const fetchLimit = Math.max(limit * 3, 60);
     const { data, error } = await supabase
       .from('cars')
       .select('*, showroom:showrooms(*)')
       .eq('is_active', true)
-      .order('created_at', { ascending: false })
-      .limit(limit);
+      .order('year', { ascending: false })
+      .order('id', { ascending: true })
+      .limit(fetchLimit);
 
     if (error) {
       console.error('[carService] Error fetching top cars:', error.message);
       throw error;
     }
-    return (data || []) as Car[];
+    return diversifyCarsByMake((data || []) as Car[], limit);
   },
 
   getCarById: async (carId: string): Promise<Car | null> => {
@@ -94,7 +128,7 @@ export const carService = {
     } else if (params.sortBy === 'year_desc') {
       query = query.order('year', { ascending: false });
     } else {
-      query = query.order('created_at', { ascending: false });
+      query = query.order('year', { ascending: false }).order('id', { ascending: true });
     }
 
     const limit = params.limit || 50;

@@ -27,20 +27,36 @@ describe('CarService Suite - Vehicle Catalog & Filter Querying', () => {
   });
 
   describe('getTopCars', () => {
-    it('fetches top cars ordered by created_at desc', async () => {
+    it('fetches top cars ordered by year desc, id asc and diversifies across makes', async () => {
+      const mockCars: Car[] = [
+        { ...sampleCar, id: 'c1', make: 'Chevrolet', model: 'Blazer' },
+        { ...sampleCar, id: 'c2', make: 'Chevrolet', model: 'Equinox' },
+        { ...sampleCar, id: 'c3', make: 'Porsche', model: '911 Carrera' },
+        { ...sampleCar, id: 'c4', make: 'BMW', model: 'M4' },
+        { ...sampleCar, id: 'c5', make: 'Audi', model: 'R8' },
+      ];
+
+      const mockOrderSecond = jest.fn().mockReturnValueOnce({
+        limit: jest.fn().mockResolvedValueOnce({ data: mockCars, error: null }),
+      });
+      const mockOrderFirst = jest.fn().mockReturnValueOnce({
+        order: mockOrderSecond,
+      });
+
       (supabase.from as jest.Mock).mockReturnValueOnce({
         select: jest.fn().mockReturnValueOnce({
           eq: jest.fn().mockReturnValueOnce({
-            order: jest.fn().mockReturnValueOnce({
-              limit: jest.fn().mockResolvedValueOnce({ data: [sampleCar], error: null }),
-            }),
+            order: mockOrderFirst,
           }),
         }),
       });
 
-      const cars = await carService.getTopCars(5);
-      expect(cars).toHaveLength(1);
-      expect(cars[0].model).toBe('911 Carrera');
+      const cars = await carService.getTopCars(4);
+      expect(cars).toHaveLength(4);
+      expect(mockOrderFirst).toHaveBeenCalledWith('year', { ascending: false });
+      expect(mockOrderSecond).toHaveBeenCalledWith('id', { ascending: true });
+      // First 4 results should each be from a distinct make (round-robin diversified)
+      expect(new Set(cars.map((c) => c.make)).size).toBe(4);
     });
 
     it('throws error if database query fails', async () => {
@@ -48,7 +64,9 @@ describe('CarService Suite - Vehicle Catalog & Filter Querying', () => {
         select: jest.fn().mockReturnValueOnce({
           eq: jest.fn().mockReturnValueOnce({
             order: jest.fn().mockReturnValueOnce({
-              limit: jest.fn().mockResolvedValueOnce({ data: null, error: new Error('Network error') }),
+              order: jest.fn().mockReturnValueOnce({
+                limit: jest.fn().mockResolvedValueOnce({ data: null, error: new Error('Network error') }),
+              }),
             }),
           }),
         }),
