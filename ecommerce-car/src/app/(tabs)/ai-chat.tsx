@@ -12,7 +12,6 @@ import {
 } from 'react-native';
 import { useLocalSearchParams, router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, radii, spacing, typography } from '../../theme';
 import { UIChatMessage } from '../../types/ui';
 import { historyService } from '../../services/historyService';
@@ -39,7 +38,6 @@ const generateUUID = (): string => {
 };
 
 export default function AIChatScreen() {
-  const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ initialPrompt?: string; sessionId?: string }>();
   const { user } = useAuthStore();
   const { addToCart } = useCartStore();
@@ -399,7 +397,8 @@ export default function AIChatScreen() {
       </View>
 
       {/* Input Field Bar */}
-      <View style={[styles.inputBar, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+      {/* Tab bar already reserves the bottom safe area; adding insets here doubles the gap on devices. */}
+      <View style={[styles.inputBar, { paddingBottom: 12 }]}>
         <View style={styles.inputBarInner}>
           <View style={styles.inputWrapper}>
             <Ionicons name="sparkles" size={14} color={colors.primaryHover} style={styles.sparkleIcon} />

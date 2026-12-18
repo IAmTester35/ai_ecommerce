@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, StyleSheet, Platform } from 'react-native';
+import { View, StyleSheet } from 'react-native';
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -37,10 +37,13 @@ export default function TabLayout() {
   const insets = useSafeAreaInsets();
   const { isLargeScreen, isLandscape } = useResponsive();
   const isHorizontalLabels = isLargeScreen || isLandscape;
-  const bottomInset = Math.max(insets.bottom, Platform.OS === 'ios' ? 16 : 10);
-  // BottomTabItem adds 5px vertical padding and TabBarIcon reserves 28px height;
-  // vertical layout needs ~68px above bottomInset so labels with Vietnamese accents are never clipped.
-  const baseBarHeight = isHorizontalLabels ? 56 : 68;
+  // Real devices report a bottom inset (iOS home indicator ~34px, Android edge-to-edge nav 24–48px);
+  // web reports 0. Use the inset as-is when present and only add a small fallback gap when it is 0,
+  // so native devices don't stack extra padding on top of the system area.
+  const bottomInset = insets.bottom > 0 ? insets.bottom : 8;
+  // Content above the inset: paddingTop 4 + item padding 10 + icon 26 + label gap 2 + label 16 = 58.
+  // Label lineHeight stays 16 so Vietnamese diacritics are not clipped.
+  const baseBarHeight = isHorizontalLabels ? 52 : 58;
   const barHeight = baseBarHeight + bottomInset;
 
   return (
@@ -62,7 +65,7 @@ export default function TabLayout() {
           borderTopColor: 'rgba(255, 255, 255, 0.08)',
           height: barHeight,
           paddingBottom: bottomInset,
-          paddingTop: 6,
+          paddingTop: 4,
           elevation: 8,
           shadowColor: '#000000',
           shadowOffset: { width: 0, height: -4 },
@@ -82,7 +85,7 @@ export default function TabLayout() {
               fontSize: 11,
               lineHeight: 16,
               fontWeight: typography.weights.medium,
-              marginTop: 4,
+              marginTop: 2,
             },
       }}
     >
@@ -166,7 +169,7 @@ const tabStyles = StyleSheet.create({
   iconWrapper: {
     alignItems: 'center',
     justifyContent: 'center',
-    height: 28,
+    height: 26,
   },
   activePill: {
     position: 'absolute',

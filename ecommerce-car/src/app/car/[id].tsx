@@ -624,18 +624,18 @@ export default function CarDetailScreen() {
           )}
         </View>
 
-        <View style={{ height: isMobile ? 80 : 32 }} />
+        <View style={{ height: isMobile ? 80 + insets.bottom : 32 }} />
       </ResponsiveContainer>
 
       {/* Sticky Bottom Action Bar (Only on Mobile) */}
       {isMobile && (
         <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom, 12) }]}>
           <View style={styles.bottomPriceCol}>
-            <Text style={styles.bottomPriceLabel}>Giá niêm yết</Text>
+            <Text style={styles.bottomPriceLabel} numberOfLines={1}>Giá niêm yết</Text>
             <Text style={styles.bottomPriceValue} numberOfLines={1}>
               {formatVndPrice(selectedCar.price, undefined, carSpec)}
             </Text>
-            <Text style={styles.bottomInstallmentSub}>Cọc 10% giữ xe • Góp 85%</Text>
+            <Text style={styles.bottomInstallmentSub} numberOfLines={1}>Cọc 10% giữ xe • Góp 85%</Text>
           </View>
 
           <View style={styles.bottomCtaGroup}>
@@ -1066,6 +1066,7 @@ const styles = StyleSheet.create({
   },
   bottomPriceCol: {
     flex: 1,
+    minWidth: 0,
     marginRight: spacing.sm,
   },
   bottomPriceLabel: {
@@ -1087,6 +1088,7 @@ const styles = StyleSheet.create({
     marginTop: 1,
   },
   bottomCtaGroup: {
+    flexShrink: 0,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
@@ -1101,8 +1103,10 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.08)',
   },
+  // Fixed width: DepositButton's inner Pressable is width '100%', which on native
+  // stretches to the whole row and squeezes the price column into a 1-char-wide tower.
   bottomDepositBtn: {
-    minWidth: 100,
+    width: 100,
     height: 38,
   },
   cockpitSpecsGrid: {
