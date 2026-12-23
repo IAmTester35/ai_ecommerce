@@ -31,6 +31,28 @@ if [ -z "$ENV_FILES" ]; then
     exit 0
 fi
 
+# 2b. Bỏ qua nếu secrets.enc hiện tại đã chứa đúng nội dung các file .env
+#     (salt ngẫu nhiên khiến secrets.enc đổi byte ở mỗi lần mã hóa -> luôn tạo commit thừa).
+if [ -f "$ENC_FILE" ]; then
+    CHECK_DIR="$(mktemp -d)"
+    trap 'rm -rf "$CHECK_DIR"' EXIT
+    if openssl enc -d -aes-256-cbc -pbkdf2 -iter 100000 -pass file:"$SECRET_FILE" -in "$ENC_FILE" 2>/dev/null \
+        | tar -xf - -C "$CHECK_DIR" --exclude="._*" 2>/dev/null; then
+        SAME=1
+        OLD_LIST="$(cd "$CHECK_DIR" && find . -type f -not -name "._*" | sort)"
+        [ "$OLD_LIST" = "$ENV_FILES" ] || SAME=0
+        if [ "$SAME" = 1 ]; then
+            for f in $ENV_FILES; do
+                cmp -s "$f" "$CHECK_DIR/$f" || { SAME=0; break; }
+            done
+        fi
+        if [ "$SAME" = 1 ]; then
+            echo "[=] Các file .env không đổi, giữ nguyên secrets.enc."
+            exit 0
+        fi
+    fi
+fi
+
 echo "[1/2] Đang đóng gói các file .env:"
 for f in $ENV_FILES; do
     echo "  -> $f"

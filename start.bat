@@ -235,6 +235,10 @@ echo.
 echo  [Truy cap tren DIEN THOAI (cung mang WiFi / LAN)]:
 echo    - Ung dung Mua xe (Web):   http://%LAN_IP%:8090
 echo    - Trang Admin Dashboard:   http://%LAN_IP%:5173
+set "LAST_COMMIT=khong xac dinh"
+for /f "usebackq delims=" %%c in (`git log -1 --format^=%%cd --date^=iso 2^>nul`) do set "LAST_COMMIT=%%c"
+echo ------------------------------------------------------------------------
+echo  Commit cuoi cung: !LAST_COMMIT!
 echo ========================================================================
 echo.
 echo Nhan phim bat ky de dong cua so nay (he thong van chay ngam)...

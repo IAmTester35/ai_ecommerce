@@ -14,6 +14,9 @@ if [ -f "$REPO_ROOT/scripts/encrypt_env.sh" ]; then
         echo "  [+] Phat hien secrets.enc moi. Tu dong commit truoc khi push..."
         git add "$REPO_ROOT/secrets.enc"
         git commit -m "chore(vault): auto-update encrypted secrets.enc" || true
+        # The commit just created is NOT part of this push -> abort so it never shows as "ahead 1".
+        echo "  [!] secrets.enc da cap nhat va commit. Chay lai 'git push' (lan sau se khong doi nua)."
+        exit 1
     fi
 fi
 

@@ -246,5 +246,8 @@ echo
 echo " [Truy cap tren DIEN THOAI (cung mang WiFi / LAN)]:"
 echo "   - Ung dung Mua xe (Web):   http://${LAN_IP}:8090"
 echo "   - Trang Admin Dashboard:   http://${LAN_IP}:5173"
+LAST_COMMIT="$(git log -1 --format='%cd (%h)' --date=format:'%d/%m/%Y %H:%M:%S' 2>/dev/null || true)"
+echo "------------------------------------------------------------------------"
+echo " Commit cuoi cung: ${LAST_COMMIT:-khong xac dinh}"
 echo "========================================================================"
 echo
