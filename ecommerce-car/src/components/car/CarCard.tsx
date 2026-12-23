@@ -230,8 +230,8 @@ export const CarCard: React.FC<CarCardProps> = ({
           </View>
         )}
 
-        {/* Action bar only in regular full-width grid if actions provided */}
-        {(onPressAddToCart || onPressCompare) && !isCompact && (
+        {/* Action bar (deposit / compare) for every grid layout, including the compact carousel */}
+        {(onPressAddToCart || onPressCompare) && (
           <View style={styles.quickActionRow}>
             <DepositButton
               carId={car.id}
