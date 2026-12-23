@@ -110,7 +110,15 @@ echo.
 :: 4. HO TRO TUONG LUA (FIREWALL) CHO MANG LAN
 :: --------------------------------------------------------------------------
 echo [4/5] Kiem tra cau hinh Tuong lua (Firewall) cho mang LAN...
-powershell -NoProfile -Command "if (-not (Get-NetFirewallRule -DisplayName 'AI_Ecommerce_LAN' -ErrorAction SilentlyContinue)) { try { New-NetFirewallRule -DisplayName 'AI_Ecommerce_LAN' -Direction Inbound -LocalPort 5173,8081,8000 -Protocol TCP -Action Allow -ErrorAction Stop | Out-Null; Write-Host '  [+] Da mo Firewall cho mang LAN (Port 5173, 8081, 8000).' } catch { Write-Host '  [i] Khong the tu tao Rule Firewall (Can quyen Administrator neu can thiet bi khac ket noi).' } }" 2>nul
+powershell -NoProfile -ExecutionPolicy Bypass -File "scripts\setup_firewall.ps1"
+if !errorlevel! equ 2 (
+    echo   [i] Dang xin quyen Administrator de mo Firewall ^(bam Yes o hop thoai UAC^)...
+    powershell -NoProfile -Command "try { Start-Process powershell -Verb RunAs -Wait -ArgumentList '-NoProfile -ExecutionPolicy Bypass -File \"%~dp0scripts\setup_firewall.ps1\"' } catch { exit 1 }"
+    if !errorlevel! neq 0 (
+        echo   [!] Khong mo duoc Firewall. DIEN THOAI SE KHONG GOI DUOC AI/SO SANH XE ^(port 8000^).
+        echo   [!] Hay chay lai start.bat bang "Run as administrator".
+    )
+)
 echo.
 
 :: --------------------------------------------------------------------------
@@ -212,6 +220,9 @@ docker compose ps
 set "LAN_IP=localhost"
 for /f "tokens=*" %%i in ('powershell -NoProfile -Command "$ip = (Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue | Sort-Object { $_.RouteMetric + $_.InterfaceMetric } | Select-Object -First 1 | Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue).IPAddress; if (-not $ip) { $ip = (Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.InterfaceAlias -notlike '*Loopback*' -and $_.InterfaceAlias -notlike '*vEthernet*' -and $_.InterfaceAlias -notlike '*Virtual*' -and $_.IPAddress -notlike '169.254.*' } | Select-Object -First 1).IPAddress }; if ($ip) { $ip } else { 'localhost' }" 2^>nul') do set "LAN_IP=%%i"
 
+echo.
+echo [i] Kiem tra backend AI tu dia chi LAN http://%LAN_IP%:8000/health ...
+powershell -NoProfile -Command "try { $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 8 'http://%LAN_IP%:8000/health'; Write-Host ('  [+] Backend OK tu LAN (HTTP ' + $r.StatusCode + ')') } catch { Write-Host '  [X] KHONG truy cap duoc backend qua IP LAN - dien thoai se loi \"Failed to connect\". Kiem tra Firewall / Docker.'; exit 1 }"
 echo.
 echo ========================================================================
 echo            HE THONG AI ECOMMERCE DA KHOI DONG THANH CONG!
