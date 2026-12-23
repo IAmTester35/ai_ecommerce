@@ -130,7 +130,7 @@ echo
 # 4. HO TRO TUONG LUA (FIREWALL) CHO MANG LAN
 # --------------------------------------------------------------------------
 echo "[4/5] Kiem tra cau hinh mang LAN..."
-echo "  [+] Socket noi bo san sang (Port 5173, 8081, 8000)."
+echo "  [+] Socket noi bo san sang (Port 5173, 8090, 8000; Metro 8081 de cho Expo)."
 echo
 
 # --------------------------------------------------------------------------
@@ -239,12 +239,12 @@ echo "========================================================================"
 echo "           HE THONG AI ECOMMERCE DA KHOI DONG THANH CONG!"
 echo "========================================================================"
 echo " [Truy cap tren MAY TINH NAY]:"
-echo "   - Ung dung Mua xe (Web):   http://localhost:8081"
+echo "   - Ung dung Mua xe (Web):   http://localhost:8090"
 echo "   - Trang Admin Dashboard:   http://localhost:5173"
 echo "   - FastAPI Backend Docs:    http://localhost:8000/docs"
 echo
 echo " [Truy cap tren DIEN THOAI (cung mang WiFi / LAN)]:"
-echo "   - Ung dung Mua xe (Web):   http://${LAN_IP}:8081"
+echo "   - Ung dung Mua xe (Web):   http://${LAN_IP}:8090"
 echo "   - Trang Admin Dashboard:   http://${LAN_IP}:5173"
 echo "========================================================================"
 echo

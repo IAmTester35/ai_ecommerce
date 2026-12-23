@@ -1,7 +1,7 @@
 # Opens inbound LAN ports for AI Ecommerce (needs Administrator).
 # Exit codes: 0 = ok, 2 = not administrator.
 $ErrorActionPreference = 'Continue'
-$ports = 5173, 8081, 8000
+$ports = 5173, 8090, 8081, 8000  # 8090 = web container, 8081 = Metro (Expo Go tren dien thoai)
 $ruleName = 'AI_Ecommerce_LAN'
 
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)

@@ -68,7 +68,7 @@ services:
         EXPO_PUBLIC_API_URL: ${EXPO_PUBLIC_API_URL:-http://localhost:8000}
     restart: unless-stopped
     ports:
-      - "8081:80"
+      - "${WEB_PORT:-8090}:80"
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:80/"]
       interval: 30s
