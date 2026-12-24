@@ -4,12 +4,16 @@ from typing import Dict, Any, List
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 from supabase import Client
-from core.dependencies import get_supabase
+from core.dependencies import get_supabase, require_admin
 from services.retrieval import get_embedding
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/api/reviews", tags=["Reviews & Vectorization"])
+router = APIRouter(
+    prefix="/api/reviews",
+    tags=["Reviews & Vectorization"],
+    dependencies=[Depends(require_admin)],
+)
 
 class ModerateReviewRequest(BaseModel):
     review_id: str

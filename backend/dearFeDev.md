@@ -314,6 +314,7 @@ Hỗ trợ khởi tạo thanh toán ZaloPay, kiểm tra trạng thái và tự �
 
 #### A. Gửi thông báo toàn hệ thống (Broadcast)
 - **Endpoint:** `POST /api/notifications/send`
+- **Headers:** `Authorization: Bearer <access_token>` của tài khoản `manager` hoặc `owner` (thiếu/sai token: `401`, không đủ quyền: `403`)
 - **Body Request:**
   ```json
   {
@@ -324,6 +325,7 @@ Hỗ trợ khởi tạo thanh toán ZaloPay, kiểm tra trạng thái và tự �
 
 #### B. Gửi thông báo cá nhân
 - **Endpoint:** `POST /api/notifications/send-user`
+- **Headers:** `Authorization: Bearer <access_token>` của tài khoản `manager` hoặc `owner` (thiếu/sai token: `401`, không đủ quyền: `403`)
 - **Body Request:**
   ```json
   {

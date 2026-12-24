@@ -5,7 +5,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, UploadFile, status
 from supabase import Client
 
-from core.dependencies import get_current_user_id, get_optional_user_id, get_supabase, get_user_role
+from core.dependencies import ADMIN_ROLES, get_current_user_id, get_supabase, get_user_role
 from models.contract import (
     ContractGenerateRequest,
     ContractPreviewRequest,
@@ -18,13 +18,9 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/contracts", tags=["Contracts"])
 
-ADMIN_ROLES = {"owner", "manager", "admin", "staff"}
 
-
-async def _verify_order_access(order_id: str, user_id: Optional[str], db: Client) -> None:
-    """Nếu caller gửi JWT, xác thực caller là chủ đơn hàng hoặc quản trị viên."""
-    if not user_id:
-        return
+async def _verify_order_access(order_id: str, user_id: str, db: Client) -> None:
+    """Chỉ cho phép chủ đơn hàng hoặc quản trị viên (khớp với RLS của bảng contracts)."""
     role = await get_user_role(user_id)
     if role in ADMIN_ROLES:
         return
@@ -39,7 +35,7 @@ async def _verify_order_access(order_id: str, user_id: Optional[str], db: Client
     order_row = res.data if res else None
     if not order_row:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy đơn hàng.")
-    if order_row.get("user_id") and order_row.get("user_id") != user_id:
+    if order_row.get("user_id") != user_id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Bạn không có quyền truy cập hợp đồng này.")
 
 
@@ -60,7 +56,7 @@ async def preview_contract(
 async def sign_contract(
     req: ContractSignRequest,
     request: Request,
-    user_id: Optional[str] = Depends(get_optional_user_id),
+    user_id: str = Depends(get_current_user_id),
     db: Client = Depends(get_supabase),
 ):
     """Xác nhận ký điện tử từ Bên mua và xuất file PDF hợp đồng lên Storage."""
@@ -79,7 +75,7 @@ async def sign_contract(
 async def generate_contract(
     order_id: str,
     req: Optional[ContractGenerateRequest] = None,
-    user_id: Optional[str] = Depends(get_optional_user_id),
+    user_id: str = Depends(get_current_user_id),
     db: Client = Depends(get_supabase),
 ):
     """Tạo hoặc tái xuất file PDF hợp đồng pháp lý cho đơn hàng."""
@@ -104,7 +100,7 @@ async def generate_contract(
 async def get_contract(
     order_id: str,
     auto_generate: bool = False,
-    user_id: Optional[str] = Depends(get_optional_user_id),
+    user_id: str = Depends(get_current_user_id),
     db: Client = Depends(get_supabase),
 ):
     """Lấy thông tin hợp đồng và toàn văn các điều khoản pháp lý của đơn hàng."""
@@ -121,7 +117,7 @@ async def get_contract(
 @router.get("/{order_id}/pdf")
 async def download_contract_pdf(
     order_id: str,
-    user_id: Optional[str] = Depends(get_optional_user_id),
+    user_id: str = Depends(get_current_user_id),
     db: Client = Depends(get_supabase),
 ):
     """Trả về file PDF Hợp đồng Đặt cọc Mua bán Xe Ô tô."""

@@ -22,7 +22,7 @@ export async function sendBroadcastNotification(title: string, body: string): Pr
   try {
     const res = await fetch(`${API_BASE_URL}/api/notifications/send`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: await getAuthHeaders(),
       body: JSON.stringify({ title, body }),
     });
     return res.ok;
@@ -36,7 +36,7 @@ export async function sendUserNotification(userId: string, title: string, body: 
   try {
     const res = await fetch(`${API_BASE_URL}/api/notifications/send-user`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: await getAuthHeaders(),
       body: JSON.stringify({ user_id: userId, title, body }),
     });
     return res.ok;
@@ -50,7 +50,7 @@ export async function triggerReviewEmbedding(): Promise<{ success: boolean; proc
   try {
     const res = await fetch(`${API_BASE_URL}/api/reviews/batch-embed`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: await getAuthHeaders(),
     });
     if (!res.ok) {
       throw new Error(`HTTP ${res.status}: ${res.statusText}`);

@@ -1,5 +1,5 @@
 import asyncio
-from fastapi import Header, HTTPException
+from fastapi import Depends, Header, HTTPException
 from google import genai
 from supabase import create_client, Client
 from core.config import settings
@@ -12,6 +12,9 @@ supabase: Client = create_client(settings.SUPABASE_URL, settings.SUPABASE_KEY)
 
 # Khởi tạo Google GenAI client tập trung (mặc định API v1 & httpx2 từ google-genai >= 3.0)
 genai_client = genai.Client(api_key=settings.GEMINI_API_KEY)
+
+# Các vai trò quản trị, dùng chung cho mọi router
+ADMIN_ROLES = {"owner", "manager", "admin", "staff"}
 
 def get_supabase() -> Client:
     return supabase
@@ -76,3 +79,11 @@ async def get_user_role(user_id: str) -> str | None:
     except Exception:
         return None
     return None
+
+async def require_admin(user_id: str = Depends(get_current_user_id)) -> str:
+    """
+    Chỉ cho phép quản trị viên: 401 nếu thiếu/sai token, 403 nếu không đủ quyền.
+    """
+    if await get_user_role(user_id) not in ADMIN_ROLES:
+        raise HTTPException(status_code=403, detail="Chỉ quản trị viên mới có quyền thực hiện thao tác này.")
+    return user_id

@@ -1,13 +1,17 @@
 import logging
 from fastapi import APIRouter, Depends, HTTPException, status
 from supabase import Client
-from core.dependencies import get_supabase
+from core.dependencies import get_supabase, require_admin
 from models.notifications import SendNotificationRequest, SendUserNotificationRequest
 from services.notification_service import NotificationService
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/api/notifications", tags=["Notifications"])
+router = APIRouter(
+    prefix="/api/notifications",
+    tags=["Notifications"],
+    dependencies=[Depends(require_admin)],
+)
 notification_service = NotificationService()
 
 @router.post("/send")
