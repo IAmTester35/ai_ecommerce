@@ -28,7 +28,7 @@ jobs:
             build_args: |
               VITE_SUPABASE_URL=https://vafxrjhzgzihjiphvhms.supabase.co
               VITE_SUPABASE_ANON_KEY=sb_publishable_DjAOlK1l0azyNgfzA9Gv3Q_43bQNxgi
-              VITE_API_URL=http://localhost:8000
+              VITE_API_URL=https://ai-ecommerce-4lvf.onrender.com
           - service: ecommerce-car
             context: ./ecommerce-car
             dockerfile: ./ecommerce-car/Dockerfile
@@ -36,7 +36,7 @@ jobs:
             build_args: |
               EXPO_PUBLIC_SUPABASE_URL=https://vafxrjhzgzihjiphvhms.supabase.co
               EXPO_PUBLIC_SUPABASE_ANON_KEY=sb_publishable_DjAOlK1l0azyNgfzA9Gv3Q_43bQNxgi
-              EXPO_PUBLIC_API_URL=http://localhost:8000
+              EXPO_PUBLIC_API_URL=https://ai-ecommerce-4lvf.onrender.com
 
     steps:
       - name: Checkout repository
